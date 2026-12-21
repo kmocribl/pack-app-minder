@@ -1,0 +1,8 @@
+# External domains this app reaches.
+
+# Public Cribl Marketplace catalogs — the source of "latest version" for packs.
+marketplace.cribl.io:
+  paths:
+    allowlist:
+      - /api/v1/packs/dispensary
+

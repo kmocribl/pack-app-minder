@@ -1,0 +1,47 @@
+{
+  "name": "pack-app-minder",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build && apps build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "package": "apps package"
+  },
+  "dependencies": {
+    "@capra/core": "^1.25.0",
+    "@capra/dx-tokens-postcss-plugin": "^0.4.0",
+    "@capra/icons": "^1.11.2",
+    "@capra/theme": "^2.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "@cribl/apps": "1.4.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.97.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.3"
+  },
+  "displayName": "Pack Minder",
+  "description": "Checks daily for newer versions of your installed packs, upgrades them in place, and emails you the report.",
+  "author": "Kevin Morris",
+  "cribl": {
+    "type": "app",
+    "appAuthMode": "policiesOnly",
+    "createAppScriptVersion": "1.5.0"
+  },
+  "tags": {
+    "product": [
+      "stream",
+      "edge",
+      "search"
+    ]
+  }
+}
