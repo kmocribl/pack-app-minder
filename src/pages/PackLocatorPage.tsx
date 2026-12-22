@@ -38,10 +38,11 @@ export default function PackLocatorPage() {
   const packOptions = useMemo(() => {
     const seen = new Map<string, string>();
     for (const p of allPacks) {
-      if (!seen.has(p.packId)) seen.set(p.packId, p.name);
+      const key = p.catalogName || p.packId;
+      if (!seen.has(key)) seen.set(key, p.name);
     }
     return [...seen.entries()]
-      .map(([id, name]) => ({ id, label: name }))
+      .map(([id, name]) => ({ id, label: id !== name ? `${name}  (${id})` : name }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [allPacks]);
 
@@ -55,7 +56,7 @@ export default function PackLocatorPage() {
 
   const instances = useMemo(
     () =>
-      (selectedPack ? allPacks.filter((p) => p.packId === selectedPack) : [])
+      (selectedPack ? allPacks.filter((p) => (p.catalogName || p.packId) === selectedPack) : [])
         .sort((a, b) => (PRODUCT_ORDER[productOf(a.group)] ?? 9) - (PRODUCT_ORDER[productOf(b.group)] ?? 9) || a.group.localeCompare(b.group)),
     [allPacks, selectedPack, productOf],
   );
@@ -274,7 +275,10 @@ export default function PackLocatorPage() {
                         </div>
                         <div className="stack-xs">
                             <div><Pill>{SOURCE_LABELS[p.installedFrom ?? 'other']}</Pill></div>
-                            <Text variant="body-xs-normal" color="subtle">{p.packId}</Text>
+                            <Text variant="body-xs-normal" color="subtle">Pack ID: {p.packId}</Text>
+                            {p.catalogName && p.catalogName !== p.packId && (
+                              <Text variant="body-xs-normal" color="subtle">Catalog: {p.catalogName}</Text>
+                            )}
                             <Text variant="body-sm-normal" color="subtle">
                               Installed version: {p.version}
                             </Text>

@@ -1,0 +1,10 @@
+# Backend endpoints. Permissions live in config/policies.yml (Cribl API) and
+# config/proxies.yml (external egress), not here.
+
+runtime: js
+
+endpoints:
+  - name: daily-check
+    script: backend/daily-check.ts
+    description: "Checks the Cribl Marketplace for newer versions of installed packs and apps, stores the report, and emails it when enabled."
+    timeout: 120

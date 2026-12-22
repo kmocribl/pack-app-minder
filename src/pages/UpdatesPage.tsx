@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Alert,
   Breadcrumb,
@@ -34,6 +35,7 @@ const SOURCE_LABELS: Record<InstallSource, string> = { marketplace: 'Marketplace
 
 export default function UpdatesPage() {
   const theme = useHostTheme();
+  const navigate = useNavigate();
   const { report, isLoading, isChecking, checkNow, upgrade } = useReport();
   const [filter, setFilter] = useState('');
   const [selectedKeys, setSelectedKeys] = useState<Selection>(new Set());
@@ -97,6 +99,7 @@ export default function UpdatesPage() {
         {
           id: 'name',
           label: 'Pack name',
+          resizing: { width: '1fr', minWidth: 200 },
           allowsSorting: true,
           render: (_value, item) => (
             <span className="name-cell">
@@ -110,14 +113,25 @@ export default function UpdatesPage() {
         {
           id: 'group',
           label: 'Worker Group / Fleet',
+          resizing: { width: 220 },
           allowsSorting: true,
           render: (_value, item) => label(item.group),
         },
-        { id: 'currentVersion', label: 'Current version', allowsSorting: true },
-        { id: 'latestVersion', label: 'Latest version', allowsSorting: true },
+        { id: 'currentVersion', label: 'Current version', resizing: { width: 140 }, allowsSorting: true },
+        { id: 'latestVersion', label: 'Latest version', resizing: { width: 140 }, allowsSorting: true },
+        {
+          id: 'inUse',
+          label: 'Status',
+          resizing: { width: 110 },
+          allowsSorting: true,
+          render: (_value, item) => (
+            <Pill appearance={item.inUse ? 'success' : 'warning'}>{item.inUse ? 'In Use' : 'Inactive'}</Pill>
+          ),
+        },
         {
           id: 'installedFrom',
           label: 'Source',
+          resizing: { width: 120 },
           allowsSorting: true,
           render: (_value, item) => (
             <Pill>{SOURCE_LABELS[item.installedFrom ?? 'marketplace']}</Pill>
@@ -127,7 +141,7 @@ export default function UpdatesPage() {
     [label],
   );
   // When grouped by section or filtered to one group, the group column is redundant.
-  const visibleColumns: (keyof UpdateItem & string)[] = ['name', 'currentVersion', 'latestVersion', 'installedFrom'];
+  const visibleColumns: (keyof UpdateItem & string)[] = ['name', 'currentVersion', 'latestVersion', 'inUse', 'installedFrom'];
 
   const runUpgrades = async (targets: UpdateItem[]) => {
     setUpgrading((prev) => new Set([...prev, ...targets.map((t) => t.id)]));
@@ -276,20 +290,30 @@ export default function UpdatesPage() {
                           visibleColumns={visibleColumns}
                           items={g.packs}
                           isLoading={tableLoading}
+                          enableColumnResize
                           sortDescriptor={sortDescriptor}
                           onSortChange={(d) => setSortDescriptor(d as SortDescriptor)}
                           selectionMode="multiple"
                           selectedKeys={selectedKeys}
                           onSelectionChange={(keys) => setSelectedKeys(keys as Selection)}
                           renderActionColumn={tableLoading ? undefined : (item) => (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              pending={upgrading.has(item.id)}
-                              onClick={() => setConfirmItems([item])}
-                            >
-                              {item.installedFrom && item.installedFrom !== 'marketplace' ? 'Switch to Marketplace' : 'Upgrade'}
-                            </Button>
+                            <div className="row">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                pending={upgrading.has(item.id)}
+                                onClick={() => setConfirmItems([item])}
+                              >
+                                {item.installedFrom && item.installedFrom !== 'marketplace' ? 'Switch to Marketplace' : 'Upgrade'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => navigate(`/analyzer?group=${encodeURIComponent(item.group ?? '')}&pack=${encodeURIComponent(item.itemId)}`)}
+                              >
+                                Analyze
+                              </Button>
+                            </div>
                           )}
                         />
                       </Collapse>
@@ -303,20 +327,30 @@ export default function UpdatesPage() {
                     visibleColumns={visibleColumns}
                     items={items}
                     isLoading={tableLoading}
+                    enableColumnResize
                     sortDescriptor={sortDescriptor}
                     onSortChange={(d) => setSortDescriptor(d as SortDescriptor)}
                     selectionMode="multiple"
                     selectedKeys={selectedKeys}
                     onSelectionChange={(keys) => setSelectedKeys(keys as Selection)}
                     renderActionColumn={tableLoading ? undefined : (item) => (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        pending={upgrading.has(item.id)}
-                        onClick={() => setConfirmItems([item])}
-                      >
-                        Upgrade
-                      </Button>
+                      <div className="row">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          pending={upgrading.has(item.id)}
+                          onClick={() => setConfirmItems([item])}
+                        >
+                          Upgrade
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => navigate(`/analyzer?group=${encodeURIComponent(item.group ?? '')}&pack=${encodeURIComponent(item.itemId)}`)}
+                        >
+                          Analyze
+                        </Button>
+                      </div>
                     )}
                   />
                 )}

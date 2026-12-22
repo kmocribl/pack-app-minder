@@ -103,7 +103,7 @@ export default function DocumentationPage() {
             <li>Select Send test email to have Cribl send its standard test message to the recipients.</li>
             <li>Select Save. Review the changes the app will make in Cribl, then select Save and apply.</li>
           </ol>
-          <h3>How it works</h3>
+          <h3>How email delivery works</h3>
           <p>
             Saving creates a small Cribl Lake dataset, {REPORT_DATASET}, and one saved search in Cribl Search,{' '}
             {REPORT_SEARCH_ID}, with an email notification through system_email. The daily check runs every morning

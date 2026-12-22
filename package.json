@@ -1,14 +1,15 @@
 {
   "name": "pack-app-minder",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && apps build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "package": "apps package"
+    "package": "apps package",
+    "prepublish": "npm run build && node scripts/stage-for-git.mjs"
   },
   "dependencies": {
     "@capra/core": "^1.25.0",

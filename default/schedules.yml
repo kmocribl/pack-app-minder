@@ -1,0 +1,5 @@
+# Daily update check (UTC). Keep DAILY_CRON in backend/lib/minder.ts in sync for display.
+daily-check:
+  endpoint: daily-check
+  cronSchedule: '45 11 * * *'
+  bodyExpression: '{ scheduleId, scheduledFor }'

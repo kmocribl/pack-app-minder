@@ -20,6 +20,16 @@ policies:
     actions: ['GET']
   - object: '/m/*/packs/*'
     actions: ['GET', 'PATCH']
+  # List pipelines inside a pack (Pack Analyzer page).
+  - object: '/m/*/p/*/pipelines'
+    actions: ['GET']
+  - object: '/m/*/p/*/pipelines/*'
+    actions: ['GET']
+  # List routes per group to determine which packs have pipelines in active routes (Packs page status).
+  - object: '/m/*/routes'
+    actions: ['GET']
+  - object: '/m/*/routes/*'
+    actions: ['GET']
   # Apps management paths (/apps, /apps/...) can't be declared: Cribl rejects them, so this app
   # can't list or upgrade other apps.
   # Read configured Sources, Destinations, and datasets to suggest relevant packs and apps.

@@ -43,6 +43,8 @@ export type UpdateItem = {
   products?: string[];
   /** How the pack was originally installed. */
   installedFrom?: InstallSource;
+  /** Whether at least one of the pack's pipelines is referenced in a route. */
+  inUse?: boolean;
 };
 
 export type InstallSource = 'marketplace' | 'git' | 'other';
@@ -51,11 +53,15 @@ export type InstallSource = 'marketplace' | 'git' | 'other';
 export interface InstalledPackInfo {
   /** Pack id as installed. */
   packId: string;
+  /** Canonical Marketplace name (extracted from the source URL, or packId as fallback). */
+  catalogName: string;
   name: string;
   version: string;
   group: string;
   /** How the pack was installed. */
   installedFrom: InstallSource;
+  /** Whether at least one of the pack's pipelines is referenced in a route. */
+  inUse?: boolean;
   /** Newer version available in the Marketplace, if any. */
   latestVersion?: string;
   /** Marketplace download URL for the latest version, when one exists. */
@@ -131,6 +137,13 @@ interface InstalledPack {
   version?: string;
   displayName?: string;
   source?: string;
+  disabled?: boolean;
+}
+
+interface RouteEntry {
+  id?: string;
+  pipeline?: string;
+  disabled?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -380,15 +393,56 @@ export async function runCheck(apiBase: string, trigger: CheckReport['trigger'])
     report.groups = groups;
     for (const gid of groups.map((g) => g.id)) {
       try {
-        const packs = itemsOf<InstalledPack>(await getJson<unknown>(`${apiBase}/m/${encodeURIComponent(gid)}/packs`));
+        const base = `${apiBase}/m/${encodeURIComponent(gid)}`;
+        const [packs, routesData] = await Promise.all([
+          getJson<unknown>(`${base}/packs`).then(itemsOf<InstalledPack>),
+          getJson<unknown>(`${base}/routes`)
+            .then((data) => {
+              const routeTables = itemsOf<{ routes?: RouteEntry[] }>(data);
+              const entries: RouteEntry[] = [];
+              for (const t of routeTables) if (t.routes) entries.push(...t.routes);
+              return entries;
+            })
+            .catch(() => [] as RouteEntry[]),
+        ]);
+
+        // Build a set of installed pack IDs so we can recognize direct pack references in routes.
+        const installedPackIds = new Set(packs.map((p) => p.id));
+
+        // Collect all pack IDs referenced in non-disabled routes.
+        // Routes reference packs in three formats:
+        //   "pack:packId"              — direct pack reference (the pack's own routes handle the data)
+        //   "packId:pipelineName"      — specific pipeline within a pack
+        //   "packId"                   — bare pack ID (rare)
+        const packsInRoutes = new Set<string>();
+        for (const route of routesData) {
+          if (route.disabled) continue;
+          const ref = route.pipeline;
+          if (!ref) continue;
+          if (ref.startsWith('pack:')) {
+            const packId = ref.slice(5);
+            if (installedPackIds.has(packId)) packsInRoutes.add(packId);
+          } else if (installedPackIds.has(ref)) {
+            packsInRoutes.add(ref);
+          } else {
+            const colonIdx = ref.lastIndexOf(':');
+            if (colonIdx > 0) {
+              const packId = ref.slice(0, colonIdx);
+              if (installedPackIds.has(packId)) packsInRoutes.add(packId);
+            }
+          }
+        }
+
         report.groupsChecked.push(gid);
         report.installedPacks += packs.length;
         report.installedPacksByGroup![gid] = packs.length;
         for (const pack of packs) {
           const from = installSource(pack.source);
+          const inUse = packsInRoutes.has(pack.id);
           const update = toUpdate('pack', pack, packCatalog, gid);
           if (update) {
             update.installedFrom = from;
+            update.inUse = inUse;
             report.packs.push(update);
           } else if (from !== 'marketplace' && pack.version) {
             const locatorName = catalogNameForLocator(pack.id, pack.source);
@@ -406,6 +460,7 @@ export async function runCheck(apiBase: string, trigger: CheckReport['trigger'])
                 byCribl: Boolean(catEntry.byCribl),
                 products: catEntry.tags?.product ?? catEntry.assets?.productTypes,
                 installedFrom: from,
+                inUse,
               });
             }
           }
@@ -414,10 +469,12 @@ export async function runCheck(apiBase: string, trigger: CheckReport['trigger'])
           const hasNewer = !!(catEntry && pack.version && compareVersions(catEntry.version, pack.version) > 0);
           report.allPacks.push({
             packId: pack.id,
+            catalogName: locatorName,
             name: pack.displayName || catEntry?.displayName || pack.id,
             version: pack.version ?? 'unknown',
             group: gid,
             installedFrom: from,
+            inUse,
             latestVersion: hasNewer ? catEntry!.version : undefined,
             marketplaceSource: hasNewer ? `${MARKETPLACE_ORIGIN}/${catEntry!.Key.replace(/^\//, '')}` : undefined,
           });

@@ -1,0 +1,77 @@
+# Cribl API paths this app calls (frontend and backend). The app runs in policiesOnly
+# (Strict) mode, so anything not declared here returns 403.
+policies:
+  # List Worker Groups / Edge Fleets so each group's packs can be checked.
+  - object: '/master/groups'
+    actions: ['GET']
+  # Group lists are filtered by per-group access, so declare the Stream and Edge group objects too.
+  - object: '/master/groups/*'
+    actions: ['GET']
+  - object: '/products/stream/groups'
+    actions: ['GET']
+  - object: '/products/stream/groups/*'
+    actions: ['GET']
+  - object: '/products/edge/groups'
+    actions: ['GET']
+  - object: '/products/edge/groups/*'
+    actions: ['GET']
+  # List installed packs per group, and upgrade a pack (same call as ⋯ > Upgrade in the Packs UI).
+  - object: '/m/*/packs'
+    actions: ['GET']
+  - object: '/m/*/packs/*'
+    actions: ['GET', 'PATCH']
+  # List pipelines inside a pack (Pack Analyzer page).
+  - object: '/m/*/p/*/pipelines'
+    actions: ['GET']
+  - object: '/m/*/p/*/pipelines/*'
+    actions: ['GET']
+  # List routes per group to determine which packs have pipelines in active routes (Packs page status).
+  - object: '/m/*/routes'
+    actions: ['GET']
+  - object: '/m/*/routes/*'
+    actions: ['GET']
+  # Apps management paths (/apps, /apps/...) can't be declared: Cribl rejects them, so this app
+  # can't list or upgrade other apps.
+  # Read configured Sources, Destinations, and datasets to suggest relevant packs and apps.
+  - object: '/m/*/system/inputs'
+    actions: ['GET']
+  - object: '/m/*/system/outputs'
+    actions: ['GET']
+  - object: '/m/*/search/datasets'
+    actions: ['GET']
+  # GET also checks whether the reports dataset exists; POST creates pack_app_minder_reports, only
+  # when a user turns on notifications in Settings and confirms.
+  - object: '/products/lake/lakes/default/datasets'
+    actions: ['GET', 'POST']
+  # Daily notifications through Cribl Notification Targets (backend/lib/notify.ts), the same mechanism
+  # the Chunker app uses, sent through Cribl.Cloud's system_email target. List targets to confirm
+  # system_email is available, and Test Target when a user selects Send test email.
+  - object: '/notification-targets'
+    actions: ['GET']
+  - object: '/notification-targets/system_email'
+    actions: ['GET'] # Look up Cribl.Cloud's managed email target by id
+  - object: '/notification-targets/*/test'
+    actions: ['POST']
+  # Read-only: Notification Targets set up in Cribl Search, to confirm system_email is available.
+  - object: '/m/default_search/notification-targets'
+    actions: ['GET']
+  - object: '/m/default_search/notification-targets/system_email'
+    actions: ['GET']
+  # Test Target for a target set up in Cribl Search, only when a user selects Send test.
+  - object: '/m/default_search/notification-targets/*/test'
+    actions: ['POST']
+  # The app's one saved search (pack_app_minder_daily_report) and its notifications. Created, changed,
+  # or (for a notification whose target was removed) deleted only when a user saves Settings and
+  # confirms. The code only touches its own saved search and its own notifications.
+  - object: '/m/default_search/search/saved'
+    actions: ['GET', 'POST']
+  - object: '/m/default_search/search/saved/*'
+    actions: ['GET', 'PATCH', 'DELETE'] # DELETE: only the app's old 5:00 PM search, after confirmation
+  - object: '/m/default_search/search/saved/*/notifications'
+    actions: ['POST']
+  - object: '/m/default_search/search/saved/*/notifications/*'
+    actions: ['PATCH', 'DELETE']
+  # The daily check writes one report event to the app's Lake dataset with a search job
+  # (print ... | export to lake pack_app_minder_reports).
+  - object: '/m/default_search/search/jobs'
+    actions: ['POST']
