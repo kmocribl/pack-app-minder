@@ -5,6 +5,6 @@ runtime: js
 
 endpoints:
   - name: daily-check
-    script: backend/daily-check.ts
+    script: backend/daily-check.js
     description: "Checks the Cribl Marketplace for newer versions of installed packs and apps, stores the report, and emails it when enabled."
     timeout: 120
