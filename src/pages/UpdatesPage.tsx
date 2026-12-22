@@ -4,17 +4,20 @@ import {
   Breadcrumb,
   Breadcrumbs,
   Button,
+  Collapse,
+  CollapseGroup,
   EmptyState,
   FilterToolbar,
   Modal,
   PageHeader,
+  Pill,
   Table,
   Text,
   Toast,
   defineColumns,
 } from '@capra/core';
-import { ReloadOutlined } from '@capra/icons';
-import type { UpdateItem } from '../../backend/lib/minder.ts';
+import { Edge, ReloadOutlined, Search, Stream } from '@capra/icons';
+import type { InstallSource, Product, UpdateItem } from '../../backend/lib/minder.ts';
 import { formatDateTime, useReport } from '../report';
 import { useHostTheme } from '../host-theme';
 import GroupPicker from '../components/GroupPicker';
@@ -24,6 +27,9 @@ type Selection = 'all' | Set<string | number>;
 type SortDescriptor = { column: string | number; direction: 'ascending' | 'descending' };
 
 const copy = { title: 'Packs', noun: 'pack', nouns: 'packs' };
+
+const PRODUCT_ICONS: Record<Product, React.ComponentType> = { stream: Stream, edge: Edge, search: Search, lake: Search };
+const SOURCE_LABELS: Record<InstallSource, string> = { marketplace: 'Marketplace', git: 'Git', other: 'Local' };
 
 
 export default function UpdatesPage() {
@@ -58,6 +64,28 @@ export default function UpdatesPage() {
     );
   }, [allItems, filter, sortDescriptor, label]);
 
+  /** Items grouped by Worker Group / Fleet, in label order. Only used when "All" is selected. */
+  const groupedItems = useMemo(() => {
+    if (isFiltered) return [];
+    const byGroup = new Map<string, UpdateItem[]>();
+    for (const item of items) {
+      const key = item.group ?? '';
+      const list = byGroup.get(key);
+      if (list) list.push(item);
+      else byGroup.set(key, [item]);
+    }
+    return [...byGroup.entries()]
+      .map(([groupId, packs]) => {
+        const g = groups.find((x) => x.id === groupId);
+        const product: Product = g?.product ?? (groupId === 'default_search' ? 'search' : 'stream');
+        return { groupId, label: label(groupId) || 'Unknown', product, packs };
+      })
+      .sort((a, b) => {
+        const order: Product[] = ['stream', 'edge', 'search', 'lake'];
+        return order.indexOf(a.product) - order.indexOf(b.product) || a.label.localeCompare(b.label);
+      });
+  }, [isFiltered, items, label, groups]);
+
   const selectedItems = useMemo(
     () => (selectedKeys === 'all' ? items : items.filter((i) => selectedKeys.has(i.id))),
     [items, selectedKeys],
@@ -87,14 +115,19 @@ export default function UpdatesPage() {
         },
         { id: 'currentVersion', label: 'Current version', allowsSorting: true },
         { id: 'latestVersion', label: 'Latest version', allowsSorting: true },
+        {
+          id: 'installedFrom',
+          label: 'Source',
+          allowsSorting: true,
+          render: (_value, item) => (
+            <Pill>{SOURCE_LABELS[item.installedFrom ?? 'marketplace']}</Pill>
+          ),
+        },
       ]),
     [label],
   );
-  // The group column is redundant once a single group is chosen.
-  const visibleColumns: (keyof UpdateItem & string)[] =
-    !isFiltered
-      ? ['name', 'group', 'currentVersion', 'latestVersion']
-      : ['name', 'currentVersion', 'latestVersion'];
+  // When grouped by section or filtered to one group, the group column is redundant.
+  const visibleColumns: (keyof UpdateItem & string)[] = ['name', 'currentVersion', 'latestVersion', 'installedFrom'];
 
   const runUpgrades = async (targets: UpdateItem[]) => {
     setUpgrading((prev) => new Set([...prev, ...targets.map((t) => t.id)]));
@@ -153,6 +186,14 @@ export default function UpdatesPage() {
               <Button size="sm" leadingIcon={ReloadOutlined} pending={isChecking} onClick={() => void checkNow()}>
                 Check now
               </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={selectedItems.length === 0}
+                onClick={() => setConfirmItems(selectedItems)}
+              >
+                {`Upgrade all selected${selectedItems.length > 0 ? ` (${selectedItems.length})` : ''}`}
+              </Button>
             </>
           }
         />
@@ -169,8 +210,9 @@ export default function UpdatesPage() {
           <div className="span-12">
             <Alert appearance="info">
               Upgrading a pack makes the same change as ⋯ &gt; Upgrade on the Packs page. The new version replaces the
-              pack's default content, and local changes are kept. For Stream Worker Groups and Edge Fleets, commit and
-              deploy afterward so the new version reaches your Workers.
+              pack's default content, and local changes are kept. Packs installed from Git or locally can be switched
+              to the Marketplace version. For Stream Worker Groups and Edge Fleets, commit and deploy afterward so the
+              new version reaches your Workers.
             </Alert>
           </div>
         )}
@@ -218,29 +260,66 @@ export default function UpdatesPage() {
                   </div>
                 )}
               />
-              <Table
-                aria-label={`${copy.title} with newer versions available`}
-                columns={columns}
-                visibleColumns={visibleColumns}
-                items={items}
-                isLoading={tableLoading}
-                sortDescriptor={sortDescriptor}
-                onSortChange={(d) => setSortDescriptor(d as SortDescriptor)}
-                selectionMode="multiple"
-                selectedKeys={selectedKeys}
-                onSelectionChange={(keys) => setSelectedKeys(keys as Selection)}
-                // Capra omits the action cell from skeleton rows, so only add it once loaded.
-                renderActionColumn={tableLoading ? undefined : (item) => (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    pending={upgrading.has(item.id)}
-                    onClick={() => setConfirmItems([item])}
-                  >
-                    Upgrade
-                  </Button>
+              {!isFiltered && groupedItems.length > 0
+                ? (
+                  <CollapseGroup defaultExpandedKeys={groupedItems.map((g) => g.groupId)}>
+                    {groupedItems.map((g) => (
+                      <Collapse
+                        key={g.groupId}
+                        id={g.groupId}
+                        title={`${g.label} (${g.packs.length})`}
+                        headerTrailingContentSlot={(() => { const Icon = PRODUCT_ICONS[g.product]; return <span className="product-icon"><Icon /></span>; })()}
+                      >
+                        <Table
+                          aria-label={`${copy.title} in ${g.label}`}
+                          columns={columns}
+                          visibleColumns={visibleColumns}
+                          items={g.packs}
+                          isLoading={tableLoading}
+                          sortDescriptor={sortDescriptor}
+                          onSortChange={(d) => setSortDescriptor(d as SortDescriptor)}
+                          selectionMode="multiple"
+                          selectedKeys={selectedKeys}
+                          onSelectionChange={(keys) => setSelectedKeys(keys as Selection)}
+                          renderActionColumn={tableLoading ? undefined : (item) => (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              pending={upgrading.has(item.id)}
+                              onClick={() => setConfirmItems([item])}
+                            >
+                              {item.installedFrom && item.installedFrom !== 'marketplace' ? 'Switch to Marketplace' : 'Upgrade'}
+                            </Button>
+                          )}
+                        />
+                      </Collapse>
+                    ))}
+                  </CollapseGroup>
+                )
+                : (
+                  <Table
+                    aria-label={`${copy.title} with newer versions available`}
+                    columns={columns}
+                    visibleColumns={visibleColumns}
+                    items={items}
+                    isLoading={tableLoading}
+                    sortDescriptor={sortDescriptor}
+                    onSortChange={(d) => setSortDescriptor(d as SortDescriptor)}
+                    selectionMode="multiple"
+                    selectedKeys={selectedKeys}
+                    onSelectionChange={(keys) => setSelectedKeys(keys as Selection)}
+                    renderActionColumn={tableLoading ? undefined : (item) => (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        pending={upgrading.has(item.id)}
+                        onClick={() => setConfirmItems([item])}
+                      >
+                        Upgrade
+                      </Button>
+                    )}
+                  />
                 )}
-              />
             </>
           )}
         </div>
@@ -249,12 +328,22 @@ export default function UpdatesPage() {
       <Modal
         isOpen={confirmItems !== null}
         onIsOpenChange={(open) => !open && setConfirmItems(null)}
-        title={
-          confirmItems?.length === 1
-            ? `Upgrade ${confirmItems[0].name}?`
-            : `Upgrade ${confirmItems?.length ?? 0} ${copy.nouns}?`
+        title={(() => {
+          if (!confirmItems) return '';
+          const hasSwitch = confirmItems.some((i) => i.installedFrom && i.installedFrom !== 'marketplace');
+          const allSwitch = confirmItems.every((i) => i.installedFrom && i.installedFrom !== 'marketplace');
+          if (confirmItems.length === 1) {
+            return hasSwitch ? `Switch ${confirmItems[0].name} to Marketplace?` : `Upgrade ${confirmItems[0].name}?`;
+          }
+          if (allSwitch) return `Switch ${confirmItems.length} ${copy.nouns} to Marketplace?`;
+          if (hasSwitch) return `Upgrade / switch ${confirmItems.length} ${copy.nouns}?`;
+          return `Upgrade ${confirmItems.length} ${copy.nouns}?`;
+        })()}
+        confirmButtonText={
+          confirmItems?.every((i) => i.installedFrom && i.installedFrom !== 'marketplace')
+            ? 'Switch to Marketplace'
+            : 'Upgrade'
         }
-        confirmButtonText="Upgrade"
         onClose={() => setConfirmItems(null)}
         onConfirm={() => {
           const targets = confirmItems ?? [];
@@ -263,20 +352,34 @@ export default function UpdatesPage() {
         }}
       >
         <div className="stack">
+          {confirmItems?.some((i) => i.installedFrom && i.installedFrom !== 'marketplace') && (
+            <Alert appearance="info" title="Switching install source">
+              {confirmItems.every((i) => i.installedFrom && i.installedFrom !== 'marketplace')
+                ? 'The selected packs were not installed from the Marketplace. This will replace them with the Marketplace version.'
+                : 'Some of the selected packs were not installed from the Marketplace and will be switched to the Marketplace version.'}
+            </Alert>
+          )}
           <Text>
-            The following {confirmItems?.length === 1 ? copy.noun : copy.nouns} will be upgraded from the Cribl
-            Marketplace:
+            The following {confirmItems?.length === 1 ? copy.noun : copy.nouns} will be {confirmItems?.every((i) => i.installedFrom && i.installedFrom !== 'marketplace') ? 'replaced with the Marketplace version' : 'upgraded from the Cribl Marketplace'}:
           </Text>
           <ul className="stack bullets">
             {confirmItems?.map((item) => (
               <li key={item.id}>
-                <Text variant="body-md-semibold">{describe(item)}</Text>
+                <Text variant="body-md-semibold">
+                  {describe(item)}
+                  {item.installedFrom && item.installedFrom !== 'marketplace'
+                    ? ` (${SOURCE_LABELS[item.installedFrom]} → Marketplace)`
+                    : ''}
+                </Text>
               </li>
             ))}
           </ul>
           <Text color="subtle">
             The installed pack's default content is replaced, and its local changes are kept. You can't undo this
             from this app. To go back, reinstall the earlier version.
+          </Text>
+          <Text variant="body-md-semibold">
+            After upgrading, you will need to commit and deploy each affected Worker Group or Fleet so the new version reaches your Workers.
           </Text>
         </div>
       </Modal>

@@ -90,6 +90,12 @@ body {
   gap: token('spacing.xs');
 }
 
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: token('spacing.sm');
+}
+
 .stack-lg {
   display: flex;
   flex-direction: column;
@@ -111,6 +117,17 @@ body {
 
 .metric-value {
   padding-top: token('spacing.sm');
+}
+
+.metric-row {
+  display: flex;
+  gap: token('spacing.md');
+  flex-wrap: wrap;
+}
+
+.metric-row > * {
+  flex: 1 1 0;
+  min-width: 160px;
 }
 
 .name-cell {
@@ -169,4 +186,42 @@ body {
 
 .group-picker {
   width: 260px;
+}
+
+.product-icon {
+  color: token('color.brand.indicator');
+}
+
+.pack-locator-select {
+  max-width: 400px;
+}
+
+.locator-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: token('spacing.md');
+}
+
+.locator-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: token('spacing.md');
+  padding: token('spacing.md');
+}
+
+.locator-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.locator-card-header {
+  display: flex;
+  align-items: center;
+  gap: token('spacing.sm');
+}
+
+.locator-card-actions {
+  display: flex;
+  justify-content: flex-end;
 }

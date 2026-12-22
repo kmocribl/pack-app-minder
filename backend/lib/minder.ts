@@ -41,12 +41,33 @@ export type UpdateItem = {
   byCribl: boolean;
   /** Products the Marketplace entry supports (stream, edge, search, lake). */
   products?: string[];
+  /** How the pack was originally installed. */
+  installedFrom?: InstallSource;
 };
+
+export type InstallSource = 'marketplace' | 'git' | 'other';
+
+/** An installed pack in a specific group, whether or not it has an update. */
+export interface InstalledPackInfo {
+  /** Pack id as installed. */
+  packId: string;
+  name: string;
+  version: string;
+  group: string;
+  /** How the pack was installed. */
+  installedFrom: InstallSource;
+  /** Newer version available in the Marketplace, if any. */
+  latestVersion?: string;
+  /** Marketplace download URL for the latest version, when one exists. */
+  marketplaceSource?: string;
+}
 
 export interface CheckReport {
   checkedAt: number;
   trigger: 'schedule' | 'manual';
   packs: UpdateItem[];
+  /** Every installed pack across all groups, for the Pack Locator page. */
+  allPacks: InstalledPackInfo[];
   installedPacks: number;
   /** Installed pack count per Worker Group / Fleet. */
   installedPacksByGroup?: Record<string, number>;
@@ -232,6 +253,12 @@ async function fetchCatalog(kind: ItemKind): Promise<Map<string, CatalogEntry>> 
   return map;
 }
 
+export function installSource(source: string | undefined): InstallSource {
+  if (source?.startsWith('git+')) return 'git';
+  if (source?.match(/^https?:\/\/[a-z0-9.-]*cribl\.io\/dl\//i)) return 'marketplace';
+  return 'other';
+}
+
 /**
  * Resolves the Marketplace catalog name for an installed item. Items installed from the
  * Marketplace carry a download URL such as `https://marketplace.cribl.io/dl/<name>/<ver>/...`;
@@ -239,6 +266,12 @@ async function fetchCatalog(kind: ItemKind): Promise<Map<string, CatalogEntry>> 
  */
 function catalogName(id: string, source: string | undefined): string | undefined {
   if (source?.startsWith('git+')) return undefined; // Git-sourced items do not upgrade from the Marketplace.
+  const match = source?.match(/^https?:\/\/[a-z0-9.-]*cribl\.io\/dl\/([^/]+)\//i);
+  return match?.[1] ?? id;
+}
+
+/** Like catalogName but always attempts a lookup, even for git-sourced packs. */
+function catalogNameForLocator(id: string, source: string | undefined): string {
   const match = source?.match(/^https?:\/\/[a-z0-9.-]*cribl\.io\/dl\/([^/]+)\//i);
   return match?.[1] ?? id;
 }
@@ -325,6 +358,7 @@ export async function runCheck(apiBase: string, trigger: CheckReport['trigger'])
     checkedAt: Date.now(),
     trigger,
     packs: [],
+    allPacks: [],
     installedPacks: 0,
     installedPacksByGroup: {},
     groupsChecked: [],
@@ -351,8 +385,42 @@ export async function runCheck(apiBase: string, trigger: CheckReport['trigger'])
         report.installedPacks += packs.length;
         report.installedPacksByGroup![gid] = packs.length;
         for (const pack of packs) {
+          const from = installSource(pack.source);
           const update = toUpdate('pack', pack, packCatalog, gid);
-          if (update) report.packs.push(update);
+          if (update) {
+            update.installedFrom = from;
+            report.packs.push(update);
+          } else if (from !== 'marketplace' && pack.version) {
+            const locatorName = catalogNameForLocator(pack.id, pack.source);
+            const catEntry = packCatalog.get(locatorName);
+            if (catEntry) {
+              report.packs.push({
+                id: `pack:${gid}:${pack.id}`,
+                kind: 'pack',
+                itemId: pack.id,
+                group: gid,
+                name: pack.displayName || catEntry.displayName || pack.id,
+                currentVersion: pack.version,
+                latestVersion: catEntry.version,
+                source: `${MARKETPLACE_ORIGIN}/${catEntry.Key.replace(/^\//, '')}`,
+                byCribl: Boolean(catEntry.byCribl),
+                products: catEntry.tags?.product ?? catEntry.assets?.productTypes,
+                installedFrom: from,
+              });
+            }
+          }
+          const locatorName = catalogNameForLocator(pack.id, pack.source);
+          const catEntry = packCatalog.get(locatorName);
+          const hasNewer = !!(catEntry && pack.version && compareVersions(catEntry.version, pack.version) > 0);
+          report.allPacks.push({
+            packId: pack.id,
+            name: pack.displayName || catEntry?.displayName || pack.id,
+            version: pack.version ?? 'unknown',
+            group: gid,
+            installedFrom: from,
+            latestVersion: hasNewer ? catEntry!.version : undefined,
+            marketplaceSource: hasNewer ? `${MARKETPLACE_ORIGIN}/${catEntry!.Key.replace(/^\//, '')}` : undefined,
+          });
         }
       } catch (err) {
         // Some groups (e.g. Outposts) don't host packs, and the Search group is probed
@@ -367,6 +435,7 @@ export async function runCheck(apiBase: string, trigger: CheckReport['trigger'])
   const byName = (a: UpdateItem, b: UpdateItem) =>
     a.name.localeCompare(b.name) || (a.group ?? '').localeCompare(b.group ?? '');
   report.packs.sort(byName);
+  report.allPacks.sort((a, b) => a.name.localeCompare(b.name) || a.group.localeCompare(b.group));
   return report;
 }
 

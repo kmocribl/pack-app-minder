@@ -107,6 +107,11 @@ export function ReportProvider({ children }: { children: ReactNode }) {
     const next: CheckReport = {
       ...base,
       packs: base.packs.filter((p) => p.id !== item.id),
+      allPacks: (base.allPacks ?? []).map((p) =>
+        p.packId === item.itemId && p.group === item.group
+          ? { ...p, version: item.latestVersion, latestVersion: undefined, marketplaceSource: undefined, installedFrom: 'marketplace' as const }
+          : p,
+      ),
     };
     reportRef.current = next;
     setReport(next);

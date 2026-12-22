@@ -5,25 +5,20 @@ import {
   Breadcrumb,
   Breadcrumbs,
   Button,
-  ButtonLink,
   Card,
   EmptyState,
   ListItem,
   PageHeader,
   Skeleton,
-  Table,
   Tag,
   Text,
-  defineColumns,
 } from '@capra/core';
 import { ReloadOutlined } from '@capra/icons';
-import { loadSettings, type Settings, type Suggestion, type UpdateItem } from '../../backend/lib/minder.ts';
+import { loadSettings, type Settings, type Suggestion } from '../../backend/lib/minder.ts';
 import { API, formatDateTime, useReport } from '../report';
 import { useHostTheme } from '../host-theme';
 import { nextDailyRun } from '../schedule';
 import { groupLabel, groupLabels, useGroup } from '../group';
-
-type PreviewColumn = 'name' | 'group' | 'currentVersion' | 'latestVersion';
 
 function Metric({ label, value, isLoading }: { label: string; value: string; isLoading: boolean }) {
   return (
@@ -33,71 +28,6 @@ function Metric({ label, value, isLoading }: { label: string; value: string; isL
           {label}
         </Text>
         <div className="metric-value">{isLoading ? <Skeleton /> : <Text variant="metric-md">{value}</Text>}</div>
-      </Card.Content>
-    </Card>
-  );
-}
-
-function UpdatesPreview({
-  title,
-  items,
-  href,
-  isLoading,
-  showGroup = false,
-}: {
-  title: string;
-  items: UpdateItem[];
-  href: string;
-  isLoading: boolean;
-  showGroup?: boolean;
-}) {
-  const theme = useHostTheme();
-  const { groups } = useGroup();
-  const columns = useMemo(
-    () =>
-      defineColumns<UpdateItem>([
-        { id: 'name', label: 'Name' },
-        {
-          id: 'group',
-          label: 'Worker Group / Fleet',
-          render: (_value, item) => (item.group ? groupLabel(item.group, groups) : ''),
-        },
-        { id: 'currentVersion', label: 'Current version' },
-        { id: 'latestVersion', label: 'Latest version' },
-      ]),
-    [groups],
-  );
-  const visibleColumns: PreviewColumn[] = showGroup
-    ? ['name', 'group', 'currentVersion', 'latestVersion']
-    : ['name', 'currentVersion', 'latestVersion'];
-  return (
-    <Card>
-      <Card.Header>
-        <Card.Title>{title}</Card.Title>
-        <Card.Action>
-          <ButtonLink href={href} variant="tertiary" size="sm">
-            View all
-          </ButtonLink>
-        </Card.Action>
-      </Card.Header>
-      <Card.Content>
-        {!isLoading && items.length === 0 ? (
-          <EmptyState
-            illustration="Celebration"
-            theme={theme}
-            title="Everything is up to date"
-            description="No newer versions are available in the Cribl Marketplace."
-          />
-        ) : (
-          <Table
-            aria-label={title}
-            columns={columns}
-            visibleColumns={visibleColumns}
-            items={items.slice(0, 5)}
-            density="compact"
-            isLoading={isLoading}
-          />
-        )}
       </Card.Content>
     </Card>
   );
@@ -196,9 +126,26 @@ export default function OverviewPage() {
     loadSettings(API()).then(setSettings, () => undefined);
   }, []);
 
+  const { groups } = useGroup();
   const busy = isLoading || (isChecking && !report);
   // The Overview always covers every Worker Group and Fleet.
-  const packs = report?.packs ?? [];
+  const packs = useMemo(() => report?.packs ?? [], [report?.packs]);
+
+  /** Count of packs with updates per Worker Group / Fleet, in label order. */
+  const updatesByGroup = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of packs) {
+      const key = p.group ?? '';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    // Show every group the report knows about, even ones with zero updates.
+    const knownGroups = groups.length ? groups : report?.groups ?? [];
+    const allGroupIds = new Set([...counts.keys(), ...knownGroups.map((g) => g.id)]);
+    return [...allGroupIds]
+      .map((id) => ({ id, label: groupLabel(id, knownGroups), count: counts.get(id) ?? 0 }))
+      .filter((g) => g.count > 0)
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [packs, report?.groups, groups]);
 
   return (
     <>
@@ -258,9 +205,13 @@ export default function OverviewPage() {
           <Metric label="Next scheduled check" value={formatDateTime(nextDailyRun())} isLoading={false} />
         </div>
 
-        <div className="span-12">
-          <UpdatesPreview title="Packs with updates" items={packs} href="/packs" isLoading={busy} showGroup />
-        </div>
+        {updatesByGroup.length > 0 && (
+          <div className="span-12 metric-row">
+            {updatesByGroup.map((g) => (
+              <Metric key={g.id} label={g.label} value={String(g.count)} isLoading={busy} />
+            ))}
+          </div>
+        )}
         <div className="span-12">
           <SuggestionsCard
             title="Suggested packs"
