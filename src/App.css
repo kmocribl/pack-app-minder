@@ -398,7 +398,7 @@ body {
 
 .send-time-row {
   display: flex;
-  gap: token('spacing.400');
+  gap: token('spacing.md');
 }
 .send-time-row > * {
   flex: 1;

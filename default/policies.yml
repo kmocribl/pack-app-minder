@@ -17,7 +17,7 @@ policies:
     actions: ['GET']
   # List installed packs per group, and upgrade a pack (same call as ⋯ > Upgrade in the Packs UI).
   - object: '/m/*/packs'
-    actions: ['GET']
+    actions: ['GET', 'POST']
   - object: '/m/*/packs/*'
     actions: ['GET', 'PATCH']
   # List pipelines inside a pack (Pack Analyzer page).

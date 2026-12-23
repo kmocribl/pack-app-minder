@@ -40,7 +40,9 @@ var DEFAULT_SETTINGS = {
   targets: [],
   appUrl: "",
   sendWhenUpToDate: false,
-  frequency: "daily"
+  frequency: "daily",
+  sendHour: 8,
+  sendTz: "America/New_York"
 };
 var HttpError = class extends Error {
   constructor(status, message) {
@@ -112,7 +114,9 @@ async function loadSettings(apiBase) {
     targets: Array.isArray(stored?.targets) ? stored.targets : DEFAULT_SETTINGS.targets,
     appUrl: stored?.appUrl ?? DEFAULT_SETTINGS.appUrl,
     sendWhenUpToDate: stored?.sendWhenUpToDate ?? DEFAULT_SETTINGS.sendWhenUpToDate,
-    frequency: EMAIL_FREQUENCIES.includes(stored?.frequency) ? stored.frequency : DEFAULT_SETTINGS.frequency
+    frequency: EMAIL_FREQUENCIES.includes(stored?.frequency) ? stored.frequency : DEFAULT_SETTINGS.frequency,
+    sendHour: typeof stored?.sendHour === "number" && stored.sendHour >= 0 && stored.sendHour <= 23 ? stored.sendHour : DEFAULT_SETTINGS.sendHour,
+    sendTz: stored?.sendTz ?? DEFAULT_SETTINGS.sendTz
   };
 }
 function compareVersions(a, b) {
@@ -355,15 +359,57 @@ var STOPWORDS = new Set(
 var SEARCH_GROUP = "default_search";
 var REPORT_DATASET = "pack_app_minder_reports";
 var REPORT_SEARCH_ID = "pack_app_minder_daily_report";
-var SEND_HOUR = 8;
 var LEGACY_PM_SEARCH_ID = `${REPORT_SEARCH_ID}_pm`;
-var FREQUENCY_OPTIONS = {
-  daily: { label: "Daily", when: "every day at 8:00 AM Eastern Time", cron: `0 ${SEND_HOUR} * * *` },
-  weekly: { label: "Weekly", when: "every Monday at 8:00 AM Eastern Time", cron: `0 ${SEND_HOUR} * * 1` },
-  monthly: { label: "Monthly", when: "on the 1st of every month at 8:00 AM Eastern Time", cron: `0 ${SEND_HOUR} 1 * *` }
+var FREQUENCY_LABELS = {
+  daily: "Daily",
+  weekly: "Weekly",
+  monthly: "Monthly"
 };
-function describeFrequency(frequency) {
-  return FREQUENCY_OPTIONS[frequency].when;
+function formatHour(hour) {
+  const h = hour % 12 || 12;
+  const ampm = hour < 12 ? "AM" : "PM";
+  return `${h}:00 ${ampm}`;
+}
+function buildFrequencyOption(freq, hour, tz) {
+  const time = formatHour(hour);
+  const tzShort = formatTzLabel(tz);
+  const crons = {
+    daily: `0 ${hour} * * *`,
+    weekly: `0 ${hour} * * 1`,
+    monthly: `0 ${hour} 1 * *`
+  };
+  const whens = {
+    daily: `every day at ${time} ${tzShort}`,
+    weekly: `every Monday at ${time} ${tzShort}`,
+    monthly: `on the 1st of every month at ${time} ${tzShort}`
+  };
+  return { label: FREQUENCY_LABELS[freq], when: whens[freq], cron: crons[freq] };
+}
+function describeFrequency(settings) {
+  return buildFrequencyOption(settings.frequency, settings.sendHour, settings.sendTz).when;
+}
+var TIMEZONES = [
+  { id: "America/New_York", label: "Eastern (America/New_York)" },
+  { id: "America/Chicago", label: "Central (America/Chicago)" },
+  { id: "America/Denver", label: "Mountain (America/Denver)" },
+  { id: "America/Los_Angeles", label: "Pacific (America/Los_Angeles)" },
+  { id: "America/Anchorage", label: "Alaska (America/Anchorage)" },
+  { id: "Pacific/Honolulu", label: "Hawaii (Pacific/Honolulu)" },
+  { id: "America/Phoenix", label: "Arizona (America/Phoenix)" },
+  { id: "UTC", label: "UTC" },
+  { id: "Europe/London", label: "London (Europe/London)" },
+  { id: "Europe/Paris", label: "Paris (Europe/Paris)" },
+  { id: "Europe/Berlin", label: "Berlin (Europe/Berlin)" },
+  { id: "Asia/Dubai", label: "Dubai (Asia/Dubai)" },
+  { id: "Asia/Kolkata", label: "India (Asia/Kolkata)" },
+  { id: "Asia/Shanghai", label: "China (Asia/Shanghai)" },
+  { id: "Asia/Tokyo", label: "Tokyo (Asia/Tokyo)" },
+  { id: "Australia/Sydney", label: "Sydney (Australia/Sydney)" },
+  { id: "Pacific/Auckland", label: "Auckland (Pacific/Auckland)" }
+];
+function formatTzLabel(tz) {
+  const entry = TIMEZONES.find((t) => t.id === tz);
+  return entry ? entry.label : tz;
 }
 var searchBase = (apiBase) => `${apiBase}/m/${SEARCH_GROUP}/search`;
 var kql = (value) => JSON.stringify(value);
@@ -403,7 +449,7 @@ async function handOffReport(apiBase, report) {
     result = {
       at: Date.now(),
       ok: true,
-      message: send ? `Report handed to Cribl. Email goes out ${describeFrequency(settings.frequency)}, with that morning's check.` : "No pack needs an update, so this check won't be emailed."
+      message: send ? `Report handed to Cribl. Email goes out ${describeFrequency(settings)}, with that morning's check.` : "No pack needs an update, so this check won't be emailed."
     };
   } catch (err) {
     result = { at: Date.now(), ok: false, message: `Could not write the report for Cribl to send: ${err.message}` };
