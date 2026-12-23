@@ -10,6 +10,7 @@ import {
   PageHeader,
   Radio,
   RadioGroup,
+  SelectField,
   SkeletonGroup,
   Switch,
   TabNav,
@@ -32,7 +33,8 @@ import {
   type Settings,
 } from '../../backend/lib/minder.ts';
 import {
-  FREQUENCY_OPTIONS,
+  FREQUENCY_LABELS,
+  TIMEZONES,
   REPORT_SEARCH_ID,
   describeFrequency,
   SYSTEM_EMAIL_TARGET,
@@ -162,7 +164,7 @@ function NotificationSettings() {
       await finishSave(form);
       Toast.success(
         form.notificationsEnabled
-          ? `Email is set up. Cribl emails the report ${describeFrequency(form.frequency)} when packs need an update.`
+          ? `Email is set up. Cribl emails the report ${describeFrequency(form)} when packs need an update.`
           : 'The email report is turned off.',
       );
     } catch (err) {
@@ -252,10 +254,27 @@ function NotificationSettings() {
               >
                 {EMAIL_FREQUENCIES.map((f) => (
                   <Radio key={f} value={f}>
-                    {`${FREQUENCY_OPTIONS[f].label} (${FREQUENCY_OPTIONS[f].when.replace(' Eastern Time', ' ET')})`}
+                    {FREQUENCY_LABELS[f]}
                   </Radio>
                 ))}
               </RadioGroup>
+            </div>
+            <div className="send-time-row">
+              <SelectField
+                label="Send time"
+                items={Array.from({ length: 24 }, (_, i) => ({
+                  id: String(i),
+                  label: `${i % 12 || 12}:00 ${i < 12 ? 'AM' : 'PM'}`,
+                }))}
+                value={String(form.sendHour)}
+                onChange={(v) => v != null && set('sendHour', Number(v))}
+              />
+              <SelectField
+                label="Timezone"
+                items={TIMEZONES}
+                value={form.sendTz}
+                onChange={(v) => v != null && set('sendTz', String(v))}
+              />
             </div>
             <TextField
               label="Recipients"

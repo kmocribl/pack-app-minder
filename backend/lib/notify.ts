@@ -34,26 +34,67 @@ export const REPORT_DATASET = 'pack_app_minder_reports';
 export const REPORT_RETENTION_DAYS = 30;
 export const REPORT_SEARCH_ID = 'pack_app_minder_daily_report';
 
-/** Time zone of the send time. America/New_York follows daylight saving time (EST/EDT). */
-export const SEND_TZ = 'America/New_York';
-/** The report is emailed at 8:00 AM Eastern Time, after the daily check (see DAILY_CRON). */
-const SEND_HOUR = 8;
-
 /**
  * The 5:00 PM saved search an earlier version created. Saving Settings offers to delete it (with
  * confirmation); the app never creates it again.
  */
 export const LEGACY_PM_SEARCH_ID = `${REPORT_SEARCH_ID}_pm`;
 
-export const FREQUENCY_OPTIONS: Record<EmailFrequency, { label: string; when: string; cron: string }> = {
-  daily: { label: 'Daily', when: 'every day at 8:00 AM Eastern Time', cron: `0 ${SEND_HOUR} * * *` },
-  weekly: { label: 'Weekly', when: 'every Monday at 8:00 AM Eastern Time', cron: `0 ${SEND_HOUR} * * 1` },
-  monthly: { label: 'Monthly', when: 'on the 1st of every month at 8:00 AM Eastern Time', cron: `0 ${SEND_HOUR} 1 * *` },
+export const FREQUENCY_LABELS: Record<EmailFrequency, string> = {
+  daily: 'Daily',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
 };
 
-/** "every Monday at 8:00 AM Eastern Time". */
-export function describeFrequency(frequency: EmailFrequency): string {
-  return FREQUENCY_OPTIONS[frequency].when;
+function formatHour(hour: number): string {
+  const h = hour % 12 || 12;
+  const ampm = hour < 12 ? 'AM' : 'PM';
+  return `${h}:00 ${ampm}`;
+}
+
+export function buildFrequencyOption(freq: EmailFrequency, hour: number, tz: string): { label: string; when: string; cron: string } {
+  const time = formatHour(hour);
+  const tzShort = formatTzLabel(tz);
+  const crons: Record<EmailFrequency, string> = {
+    daily: `0 ${hour} * * *`,
+    weekly: `0 ${hour} * * 1`,
+    monthly: `0 ${hour} 1 * *`,
+  };
+  const whens: Record<EmailFrequency, string> = {
+    daily: `every day at ${time} ${tzShort}`,
+    weekly: `every Monday at ${time} ${tzShort}`,
+    monthly: `on the 1st of every month at ${time} ${tzShort}`,
+  };
+  return { label: FREQUENCY_LABELS[freq], when: whens[freq], cron: crons[freq] };
+}
+
+export function describeFrequency(settings: { frequency: EmailFrequency; sendHour: number; sendTz: string }): string {
+  return buildFrequencyOption(settings.frequency, settings.sendHour, settings.sendTz).when;
+}
+
+export const TIMEZONES: { id: string; label: string }[] = [
+  { id: 'America/New_York', label: 'Eastern (America/New_York)' },
+  { id: 'America/Chicago', label: 'Central (America/Chicago)' },
+  { id: 'America/Denver', label: 'Mountain (America/Denver)' },
+  { id: 'America/Los_Angeles', label: 'Pacific (America/Los_Angeles)' },
+  { id: 'America/Anchorage', label: 'Alaska (America/Anchorage)' },
+  { id: 'Pacific/Honolulu', label: 'Hawaii (Pacific/Honolulu)' },
+  { id: 'America/Phoenix', label: 'Arizona (America/Phoenix)' },
+  { id: 'UTC', label: 'UTC' },
+  { id: 'Europe/London', label: 'London (Europe/London)' },
+  { id: 'Europe/Paris', label: 'Paris (Europe/Paris)' },
+  { id: 'Europe/Berlin', label: 'Berlin (Europe/Berlin)' },
+  { id: 'Asia/Dubai', label: 'Dubai (Asia/Dubai)' },
+  { id: 'Asia/Kolkata', label: 'India (Asia/Kolkata)' },
+  { id: 'Asia/Shanghai', label: 'China (Asia/Shanghai)' },
+  { id: 'Asia/Tokyo', label: 'Tokyo (Asia/Tokyo)' },
+  { id: 'Australia/Sydney', label: 'Sydney (Australia/Sydney)' },
+  { id: 'Pacific/Auckland', label: 'Auckland (Pacific/Auckland)' },
+];
+
+export function formatTzLabel(tz: string): string {
+  const entry = TIMEZONES.find((t) => t.id === tz);
+  return entry ? entry.label : tz;
 }
 
 /** Target types the app can send to, with their names in the Cribl UI. */
@@ -182,24 +223,23 @@ function notificationId(searchId: string, t: NotifyTarget): string {
 }
 
 function savedSearchBody(settings: Settings) {
-  // The daily check runs shortly before 8:00 AM Eastern every day and writes its report; this search
-  // reads the newest one at the send time and sends it only when it's marked to send.
+  const opt = buildFrequencyOption(settings.frequency, settings.sendHour, settings.sendTz);
   return {
     id: REPORT_SEARCH_ID,
     name: 'Pack Minder report',
     description:
-      `Created by the Pack Minder app. ${capitalize(describeFrequency(settings.frequency))} it reads the ` +
-      "morning's pack check and, when packs need an update, emails it to the recipients set in the app. " +
+      `Created by the Pack Minder app. ${capitalize(opt.when)} it reads the ` +
+      "daily pack check and, when packs need an update, emails it to the recipients set in the app. " +
       'Change it from the app (Settings > Email).',
     query:
       `dataset="${REPORT_DATASET}" | where report == "schedule" | sort by _time desc | limit 1 ` +
       '| where send == "yes" | project checked, updates, summary, problems',
-    earliest: '-3h',
+    earliest: '-24h',
     latest: 'now',
     schedule: {
       enabled: settings.notificationsEnabled,
-      cronSchedule: FREQUENCY_OPTIONS[settings.frequency].cron,
-      tz: SEND_TZ,
+      cronSchedule: opt.cron,
+      tz: settings.sendTz,
       jitterPercent: 0,
       keepLastN: 1,
       notifications: { disabled: false },
@@ -211,7 +251,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 function notificationBody(t: NotifyTarget, settings: Settings) {
   const link = settings.appUrl ? joinUrl(settings.appUrl, '/packs') : '';
-  const label = FREQUENCY_OPTIONS[settings.frequency].label.toLowerCase();
+  const label = FREQUENCY_LABELS[settings.frequency].toLowerCase();
   const message = `Pack Minder ${label} pack update report.${link ? ` Review and upgrade: ${link}` : ''}`;
   const email = {
     includeResults: true,
@@ -270,7 +310,7 @@ export async function planNotifications(apiBase: string, settings: Settings): Pr
     }
   }
 
-  const when = describeFrequency(settings.frequency);
+  const when = describeFrequency(settings);
   if (!existing) {
     if (settings.notificationsEnabled) {
       steps.push({ kind: 'createSearch', label: `Create the saved search ${REPORT_SEARCH_ID} in Cribl Search, scheduled ${when}.` });
@@ -446,7 +486,7 @@ export async function handOffReport(apiBase: string, report: CheckReport): Promi
       at: Date.now(),
       ok: true,
       message: send
-        ? `Report handed to Cribl. Email goes out ${describeFrequency(settings.frequency)}, with that morning's check.`
+        ? `Report handed to Cribl. Email goes out ${describeFrequency(settings)}, with that morning's check.`
         : 'No pack needs an update, so this check won\'t be emailed.',
     };
   } catch (err) {

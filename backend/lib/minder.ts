@@ -98,8 +98,11 @@ export interface Settings {
   /** URL of this app in Cribl, used for the link in notifications. */
   appUrl: string;
   sendWhenUpToDate: boolean;
-  /** How often the report is emailed, always at 8:00 AM Eastern Time. */
   frequency: EmailFrequency;
+  /** Hour of day to send the report (0–23). */
+  sendHour: number;
+  /** IANA timezone for the send time, e.g. "America/New_York". */
+  sendTz: string;
 }
 
 export type EmailFrequency = 'daily' | 'weekly' | 'monthly';
@@ -118,6 +121,8 @@ export const DEFAULT_SETTINGS: Settings = {
   appUrl: '',
   sendWhenUpToDate: false,
   frequency: 'daily',
+  sendHour: 8,
+  sendTz: 'America/New_York',
 };
 
 interface CatalogEntry {
@@ -227,6 +232,10 @@ export async function loadSettings(apiBase: string): Promise<Settings> {
     frequency: EMAIL_FREQUENCIES.includes(stored?.frequency as EmailFrequency)
       ? (stored!.frequency as EmailFrequency)
       : DEFAULT_SETTINGS.frequency,
+    sendHour: typeof stored?.sendHour === 'number' && stored.sendHour >= 0 && stored.sendHour <= 23
+      ? stored.sendHour
+      : DEFAULT_SETTINGS.sendHour,
+    sendTz: stored?.sendTz ?? DEFAULT_SETTINGS.sendTz,
   };
 }
 
@@ -507,6 +516,10 @@ export async function upgradeItem(apiBase: string, item: UpdateItem): Promise<vo
   );
 }
 
+export async function installPack(apiBase: string, groupId: string, source: string): Promise<void> {
+  await sendJson(`${apiBase}/m/${encodeURIComponent(groupId)}/packs`, 'POST', { source });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Labels and recipients
 
@@ -551,6 +564,10 @@ export type Suggestion = {
   version: string;
   byCribl: boolean;
   score: number;
+  /** Marketplace download URL — passed as `source` to the install POST. */
+  source: string;
+  /** Products this pack supports (stream, edge, search). */
+  products?: string[];
   /** Matched keywords, e.g. "Palo Alto". */
   matched: string[];
   /** Human-readable configured items that triggered the match. */
@@ -911,6 +928,8 @@ function scoreEntries(
       description: entry.description ?? '',
       version: entry.version,
       byCribl: Boolean(entry.byCribl),
+      source: `${MARKETPLACE_ORIGIN}/${entry.Key.replace(/^\//, '')}`,
+      products: entry.assets?.productTypes ?? entry.tags?.product ?? ['stream'],
       score: Math.round(score * 100) / 100,
       // Lead with the technology the item is named for (e.g. "Zscaler"), then by strength.
       matched,
