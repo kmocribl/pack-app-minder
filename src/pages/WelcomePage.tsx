@@ -1,5 +1,6 @@
 import { Prose, Text } from '@capra/core';
 import logoUrl from '/welcome-logo.png?url';
+import { version } from '../../package.json';
 
 const FEATURES = [
   { title: 'Overview Dashboard', description: 'See pack health across all Worker Groups, Fleets, and Search at a glance, with suggestions for new packs.' },
@@ -14,7 +15,7 @@ export default function WelcomePage() {
     <div className="welcome-page">
       <div className="welcome-hero">
         <img src={logoUrl} alt="Pack Minder" className="welcome-logo" />
-        <Text variant="body-sm-normal">Version 1.0.2</Text>
+        <Text variant="body-sm-normal">Version {version}</Text>
       </div>
 
       <Prose>
