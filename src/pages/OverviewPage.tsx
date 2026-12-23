@@ -22,14 +22,16 @@ import { useHostTheme } from '../host-theme';
 import { nextDailyRun } from '../schedule';
 import { groupLabel, groupLabels, useGroup } from '../group';
 
-function Metric({ label, value, isLoading }: { label: string; value: string; isLoading: boolean }) {
+function Metric({ label, value, isLoading, onClick }: { label: string; value: string; isLoading: boolean; onClick?: () => void }) {
   return (
     <Card>
       <Card.Content>
-        <Text variant="body-sm-normal" color="subtle">
-          {label}
-        </Text>
-        <div className="metric-value">{isLoading ? <Skeleton /> : <Text variant="metric-md">{value}</Text>}</div>
+        <div className={onClick ? 'metric-clickable' : undefined} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}>
+          <Text variant="body-sm-normal" color="subtle">
+            {label}
+          </Text>
+          <div className="metric-value">{isLoading ? <Skeleton /> : <Text variant="metric-md">{value}</Text>}</div>
+        </div>
       </Card.Content>
     </Card>
   );
@@ -189,16 +191,28 @@ export default function OverviewPage() {
   const [installGroup, setInstallGroup] = useState<string>('');
   const [installing, setInstalling] = useState<Set<string>>(new Set());
 
+  const isSearchOnly = (item: Suggestion) => {
+    const p = item.products ?? [];
+    return p.length === 1 && p[0] === 'search';
+  };
+
   const groupOptions = useMemo(() => {
     if (!confirmItem) return [];
-    const targetGroups = confirmItem.groups.length > 0 ? confirmItem.groups : groups.map((g) => g.id);
-    return targetGroups.map((id) => ({ id, label: groupLabel(id, groups) })).sort((a, b) => a.label.localeCompare(b.label));
+    if (isSearchOnly(confirmItem)) {
+      return [{ id: 'default_search', label: groupLabel('default_search', groups) }];
+    }
+    const compatible = groups.filter((g) => g.product !== 'search');
+    return compatible.map((g) => ({ id: g.id, label: groupLabel(g.id, groups) })).sort((a, b) => a.label.localeCompare(b.label));
   }, [confirmItem, groups]);
 
   const handleInstallClick = useCallback((item: Suggestion) => {
     setConfirmItem(item);
-    const targetGroups = item.groups.length > 0 ? item.groups : groups.map((g) => g.id);
-    setInstallGroup(targetGroups[0] ?? '');
+    if (isSearchOnly(item)) {
+      setInstallGroup('default_search');
+    } else {
+      const compatible = groups.filter((g) => g.product !== 'search');
+      setInstallGroup(compatible[0]?.id ?? '');
+    }
   }, [groups]);
 
   const runInstall = useCallback(async (item: Suggestion, groupId: string) => {
@@ -268,19 +282,19 @@ export default function OverviewPage() {
         )}
 
         <div className="span-4">
-          <Metric label="Pack updates available" value={String(packs.length)} isLoading={busy} />
+          <Metric label="Pack updates available" value={String(packs.length)} isLoading={busy} onClick={() => navigate('/packs')} />
         </div>
         <div className="span-4">
           <Metric label="Installed packs checked" value={String(report?.installedPacks ?? 0)} isLoading={busy} />
         </div>
         <div className="span-4">
-          <Metric label="Next scheduled check" value={formatDateTime(nextDailyRun())} isLoading={false} />
+          <Metric label="Next scheduled check" value={formatDateTime(nextDailyRun(settings))} isLoading={false} onClick={() => navigate('/settings/schedule')} />
         </div>
 
         {updatesByGroup.length > 0 && (
           <div className="span-12 metric-row">
             {updatesByGroup.map((g) => (
-              <Metric key={g.id} label={g.label} value={String(g.count)} isLoading={busy} />
+              <Metric key={g.id} label={g.label} value={String(g.count)} isLoading={busy} onClick={() => navigate(`/packs?expand=${encodeURIComponent(g.id)}`)} />
             ))}
           </div>
         )}
@@ -323,7 +337,11 @@ export default function OverviewPage() {
           <Text>
             This will install <strong>{confirmItem?.name}</strong> v{confirmItem?.version} from the Cribl Marketplace.
           </Text>
-          {groupOptions.length > 1 ? (
+          {confirmItem && isSearchOnly(confirmItem) ? (
+            <Text>
+              This pack will be installed in <strong>Search</strong>.
+            </Text>
+          ) : groupOptions.length > 1 ? (
             <SelectField
               label="Install in"
               value={installGroup}
@@ -335,9 +353,11 @@ export default function OverviewPage() {
               Worker Group / Fleet: <strong>{groupOptions[0]?.label ?? installGroup}</strong>
             </Text>
           )}
-          <Text variant="body-md-semibold">
-            After installing, you will need to commit and deploy the Worker Group or Fleet so the pack reaches your Workers.
-          </Text>
+          {!(confirmItem && isSearchOnly(confirmItem)) && (
+            <Text variant="body-md-semibold">
+              After installing, you will need to commit and deploy the Worker Group or Fleet so the pack reaches your Workers.
+            </Text>
+          )}
         </div>
       </Modal>
     </>

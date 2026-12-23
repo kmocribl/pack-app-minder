@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Breadcrumb,
@@ -36,6 +36,8 @@ const SOURCE_LABELS: Record<InstallSource, string> = { marketplace: 'Marketplace
 export default function UpdatesPage() {
   const theme = useHostTheme();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const expandGroup = searchParams.get('expand');
   const { report, isLoading, isChecking, checkNow, upgrade } = useReport();
   const [filter, setFilter] = useState('');
   const [selectedKeys, setSelectedKeys] = useState<Selection>(new Set());
@@ -43,7 +45,12 @@ export default function UpdatesPage() {
   const [confirmItems, setConfirmItems] = useState<UpdateItem[] | null>(null);
   const [upgrading, setUpgrading] = useState<Set<string>>(new Set());
 
-  const { groups, selected, selectedGroup, loadError: groupsError } = useGroup();
+  const { groups, selected, setSelected, selectedGroup, loadError: groupsError } = useGroup();
+
+  useEffect(() => {
+    if (expandGroup && selected !== ALL_GROUPS) setSelected(ALL_GROUPS);
+  }, [expandGroup, selected, setSelected]);
+
   const isFiltered = selected !== ALL_GROUPS;
   const allItems = useMemo(
     () => (report?.packs ?? []).filter((p) => !isFiltered || p.group === selected),
@@ -276,7 +283,7 @@ export default function UpdatesPage() {
               />
               {!isFiltered && groupedItems.length > 0
                 ? (
-                  <CollapseGroup defaultExpandedKeys={groupedItems.map((g) => g.groupId)}>
+                  <CollapseGroup defaultExpandedKeys={expandGroup ? [expandGroup] : groupedItems.map((g) => g.groupId)}>
                     {groupedItems.map((g) => (
                       <Collapse
                         key={g.groupId}

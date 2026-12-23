@@ -18,9 +18,24 @@ export const KV = {
   prefs: (userId: string) => `prefs/${userId.replace(/[^A-Za-z0-9_.@-]/g, '_')}`,
 } as const;
 
-/** Cron for the daily check — keep in sync with config/schedules.yml. */
-/** 11:45 UTC is 6:45 AM EST / 7:45 AM EDT, so the 8:00 AM Eastern email always includes it. */
+/** Default cron for the daily check — matches config/schedules.yml at install time. */
 export const DAILY_CRON = '45 11 * * *';
+
+/** Build a daily UTC cron from settings. */
+export function localToUtc(hour: number, minute: number, tz: string): { hour: number; minute: number } {
+  const ref = new Date();
+  const local = new Date(ref.toLocaleString('en-US', { timeZone: tz }));
+  const utc = new Date(ref.toLocaleString('en-US', { timeZone: 'UTC' }));
+  const offsetMs = utc.getTime() - local.getTime();
+  const totalMin = hour * 60 + minute + Math.round(offsetMs / 60000);
+  const wrapped = ((totalMin % 1440) + 1440) % 1440;
+  return { hour: Math.floor(wrapped / 60), minute: wrapped % 60 };
+}
+
+export function checkCron(settings: { checkMinute: number; checkHour: number; checkTz: string }): string {
+  const utc = localToUtc(settings.checkHour, settings.checkMinute, settings.checkTz);
+  return `${utc.minute} ${utc.hour} * * *`;
+}
 
 /** Only packs: Cribl doesn't let apps declare `/apps` permissions, so apps can't be checked. */
 export type ItemKind = 'pack';
@@ -103,6 +118,12 @@ export interface Settings {
   sendHour: number;
   /** IANA timezone for the send time, e.g. "America/New_York". */
   sendTz: string;
+  /** Hour of day (local, 0–23) for the daily check. */
+  checkHour: number;
+  /** Minute (local, 0–59) for the daily check. */
+  checkMinute: number;
+  /** IANA timezone for the daily check, e.g. "America/New_York". */
+  checkTz: string;
 }
 
 export type EmailFrequency = 'daily' | 'weekly' | 'monthly';
@@ -123,6 +144,9 @@ export const DEFAULT_SETTINGS: Settings = {
   frequency: 'daily',
   sendHour: 8,
   sendTz: 'America/New_York',
+  checkHour: 6,
+  checkMinute: 45,
+  checkTz: 'America/New_York',
 };
 
 interface CatalogEntry {
@@ -236,6 +260,13 @@ export async function loadSettings(apiBase: string): Promise<Settings> {
       ? stored.sendHour
       : DEFAULT_SETTINGS.sendHour,
     sendTz: stored?.sendTz ?? DEFAULT_SETTINGS.sendTz,
+    checkHour: typeof stored?.checkHour === 'number' && stored.checkHour >= 0 && stored.checkHour <= 23
+      ? stored.checkHour
+      : DEFAULT_SETTINGS.checkHour,
+    checkMinute: typeof stored?.checkMinute === 'number' && stored.checkMinute >= 0 && stored.checkMinute <= 59
+      ? stored.checkMinute
+      : DEFAULT_SETTINGS.checkMinute,
+    checkTz: stored?.checkTz ?? DEFAULT_SETTINGS.checkTz,
   };
 }
 
@@ -518,6 +549,12 @@ export async function upgradeItem(apiBase: string, item: UpdateItem): Promise<vo
 
 export async function installPack(apiBase: string, groupId: string, source: string): Promise<void> {
   await sendJson(`${apiBase}/m/${encodeURIComponent(groupId)}/packs`, 'POST', { source });
+}
+
+const SCHEDULE_ID = 'daily-check';
+
+export async function updateCheckSchedule(apiBase: string, cronSchedule: string): Promise<void> {
+  await sendJson(`${apiBase}/backend-schedules/${SCHEDULE_ID}`, 'PATCH', { endpoint: SCHEDULE_ID, cronSchedule });
 }
 
 // ---------------------------------------------------------------------------------------------

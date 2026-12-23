@@ -119,6 +119,10 @@ body {
   padding-top: token('spacing.sm');
 }
 
+.metric-clickable {
+  cursor: pointer;
+}
+
 .metric-row {
   display: flex;
   gap: token('spacing.md');
@@ -160,6 +164,18 @@ body {
   position: sticky;
   top: token('spacing.xl');
   align-self: start;
+}
+
+.doc-logo-wrapper {
+  display: flex;
+  justify-content: center;
+  margin-bottom: token('spacing.lg');
+}
+
+.doc-logo {
+  max-width: 320px;
+  width: 100%;
+  height: auto;
 }
 
 .bullets {
@@ -395,6 +411,26 @@ body {
 .detail-fn-advanced { border-left-color: token('color.border.neutral.default'); }
 .detail-fn-windowing { border-left-color: token('color.border.accent.default'); }
 .detail-fn-unknown { border-left-color: token('color.border.neutral.default'); }
+
+.welcome-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: token('spacing.xl') token('spacing.lg');
+}
+
+.welcome-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: token('spacing.sm');
+  margin-bottom: token('spacing.xl');
+}
+
+.welcome-logo {
+  max-width: 400px;
+  width: 100%;
+  height: auto;
+}
 
 .send-time-row {
   display: flex;

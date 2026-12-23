@@ -71,6 +71,7 @@ policies:
     actions: ['POST']
   - object: '/m/default_search/search/saved/*/notifications/*'
     actions: ['PATCH', 'DELETE']
+  # The app's own backend-schedules are app-scoped (/a/{appId}/...) and auto-granted.
   # The daily check writes one report event to the app's Lake dataset with a search job
   # (print ... | export to lake pack_app_minder_reports).
   - object: '/m/default_search/search/jobs'

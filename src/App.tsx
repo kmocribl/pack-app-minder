@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { Navigate, Route, Routes, useHref, useLocation, useNavigate, type NavigateOptions } from 'react-router-dom';
 import { RouterProvider, Toast, VerticalNavigation } from '@capra/core';
-import { Book, Bullseye, Cog, HomeOutlined, Packs } from '@capra/icons';
+import { Book, Bullseye, CircleInfo, Cog, HomeOutlined, Packs } from '@capra/icons';
 import { ReportProvider } from './ReportProvider';
 import { GroupProvider } from './GroupProvider';
 import OverviewPage from './pages/OverviewPage';
@@ -10,6 +10,7 @@ import SettingsPage from './pages/SettingsPage';
 import PackLocatorPage from './pages/PackLocatorPage';
 import PackAnalyzerPage from './pages/PackAnalyzerPage';
 import DocumentationPage from './pages/DocumentationPage';
+import WelcomePage from './pages/WelcomePage';
 
 function Microscope() {
   return (
@@ -68,6 +69,7 @@ export default function App() {
                 <NavItem to="/analyzer" label="Pack Analyzer" icon={<Microscope />} />
               </VerticalNavigation.ItemList>
               <VerticalNavigation.Footer>
+                <NavItem to="/welcome" label="Welcome" icon={<CircleInfo />} />
                 <NavItem to="/settings" label="Settings" icon={<Cog />} />
                 <NavItem to="/documentation" label="Documentation" icon={<Book />} />
               </VerticalNavigation.Footer>
@@ -79,6 +81,7 @@ export default function App() {
               <Route path="/packs" element={<UpdatesPage />} />
               <Route path="/locator" element={<PackLocatorPage />} />
               <Route path="/analyzer" element={<PackAnalyzerPage />} />
+              <Route path="/welcome" element={<WelcomePage />} />
               <Route path="/settings" element={<SettingsPage tab="email" />} />
               <Route path="/settings/schedule" element={<SettingsPage tab="schedule" />} />
               <Route path="/documentation" element={<DocumentationPage />} />

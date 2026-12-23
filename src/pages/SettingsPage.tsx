@@ -26,6 +26,8 @@ import {
   kvGet,
   kvPut,
   loadSettings,
+  checkCron,
+  updateCheckSchedule,
   parseRecipients,
   type EmailFrequency,
   type NotifyResult,
@@ -35,6 +37,7 @@ import {
 import {
   FREQUENCY_LABELS,
   TIMEZONES,
+  formatTzLabel,
   REPORT_SEARCH_ID,
   describeFrequency,
   SYSTEM_EMAIL_TARGET,
@@ -45,7 +48,7 @@ import {
   type PlanStep,
 } from '../../backend/lib/notify.ts';
 import { API, formatDateTime, useReport } from '../report';
-import { describeSchedule, nextDailyRun } from '../schedule';
+import { nextDailyRun } from '../schedule';
 
 type Tab = 'email' | 'schedule';
 
@@ -364,22 +367,86 @@ function NotificationSettings() {
   );
 }
 
+const CHECK_HOURS = Array.from({ length: 24 }, (_, i) => ({
+  id: String(i),
+  label: `${String(i === 0 ? 12 : i > 12 ? i - 12 : i).padStart(2, '0')}:00 ${i < 12 ? 'AM' : 'PM'}`,
+}));
+
+const CHECK_MINUTES = [
+  { id: '0', label: ':00' },
+  { id: '15', label: ':15' },
+  { id: '30', label: ':30' },
+  { id: '45', label: ':45' },
+];
+
 function ScheduleSettings() {
   const { report } = useReport();
+  const [settings, setSettings] = useState<Settings>();
+  const [hour, setHour] = useState(DEFAULT_SETTINGS.checkHour);
+  const [minute, setMinute] = useState(DEFAULT_SETTINGS.checkMinute);
+  const [tz, setTz] = useState(DEFAULT_SETTINGS.checkTz);
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    loadSettings(API()).then((s) => {
+      setSettings(s);
+      setHour(s.checkHour);
+      setMinute(s.checkMinute);
+      setTz(s.checkTz);
+    }, () => undefined);
+  }, []);
+
+  const isDirty = settings != null && (hour !== settings.checkHour || minute !== settings.checkMinute || tz !== settings.checkTz);
+
+  const onSave = async () => {
+    setIsSaving(true);
+    try {
+      const cron = checkCron({ checkHour: hour, checkMinute: minute, checkTz: tz });
+      await updateCheckSchedule(API(), cron);
+      const updated = { ...settings!, checkHour: hour, checkMinute: minute, checkTz: tz };
+      await kvPut(API(), KV.settings, updated);
+      setSettings(updated);
+      const display = `${String(hour === 0 ? 12 : hour > 12 ? hour - 12 : hour)}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+      Toast.success(`Daily check rescheduled to ${display} ${formatTzLabel(tz)}.`);
+    } catch (err) {
+      Toast.error(`Could not update the schedule. ${(err as Error).message}`, { duration: 0 });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <div className="span-8 stack-lg">
       <Card>
         <Card.Header>
           <Card.Title>Update check schedule</Card.Title>
           <Card.Description>
-            The check runs on the platform as a scheduled backend function. To change the time, edit
-            config/schedules.yml and publish a new version of the app.
+            The daily check runs as a scheduled backend function. Choose when it runs.
           </Card.Description>
         </Card.Header>
         <Card.Content>
           <div className="stack-lg">
-            <TextField label="Frequency" value={describeSchedule()} readOnly />
-            <TextField label="Next scheduled check" value={formatDateTime(nextDailyRun())} readOnly />
+            <div className="send-time-row">
+              <SelectField
+                label="Hour"
+                items={CHECK_HOURS}
+                value={String(hour)}
+                onChange={(v) => v != null && setHour(Number(v))}
+              />
+              <SelectField
+                label="Minute"
+                items={CHECK_MINUTES}
+                value={String(minute)}
+                onChange={(v) => v != null && setMinute(Number(v))}
+              />
+            </div>
+            <SelectField
+              label="Timezone"
+              items={TIMEZONES}
+              value={tz}
+              onChange={(v) => v != null && setTz(String(v))}
+            />
+            <TextField label="Next scheduled check" value={formatDateTime(nextDailyRun({ checkHour: hour, checkMinute: minute, checkTz: tz }))} readOnly />
             <TextField
               label="Last check"
               value={report ? `${formatDateTime(report.checkedAt)} (${report.trigger === 'manual' ? 'Check now' : 'scheduled'})` : 'Never'}
@@ -388,6 +455,14 @@ function ScheduleSettings() {
           </div>
         </Card.Content>
       </Card>
+      <div className="row-end">
+        <Button variant="secondary" disabled={!isDirty || isSaving} onClick={() => { if (settings) { setHour(settings.checkHour); setMinute(settings.checkMinute); setTz(settings.checkTz); } }}>
+          Cancel
+        </Button>
+        <Button variant="primary" pending={isSaving} disabled={!isDirty} onClick={() => void onSave()}>
+          Save
+        </Button>
+      </div>
     </div>
   );
 }
