@@ -42,7 +42,10 @@ var DEFAULT_SETTINGS = {
   sendWhenUpToDate: false,
   frequency: "daily",
   sendHour: 8,
-  sendTz: "America/New_York"
+  sendTz: "America/New_York",
+  checkHour: 6,
+  checkMinute: 45,
+  checkTz: "America/New_York"
 };
 var HttpError = class extends Error {
   constructor(status, message) {
@@ -116,7 +119,10 @@ async function loadSettings(apiBase) {
     sendWhenUpToDate: stored?.sendWhenUpToDate ?? DEFAULT_SETTINGS.sendWhenUpToDate,
     frequency: EMAIL_FREQUENCIES.includes(stored?.frequency) ? stored.frequency : DEFAULT_SETTINGS.frequency,
     sendHour: typeof stored?.sendHour === "number" && stored.sendHour >= 0 && stored.sendHour <= 23 ? stored.sendHour : DEFAULT_SETTINGS.sendHour,
-    sendTz: stored?.sendTz ?? DEFAULT_SETTINGS.sendTz
+    sendTz: stored?.sendTz ?? DEFAULT_SETTINGS.sendTz,
+    checkHour: typeof stored?.checkHour === "number" && stored.checkHour >= 0 && stored.checkHour <= 23 ? stored.checkHour : DEFAULT_SETTINGS.checkHour,
+    checkMinute: typeof stored?.checkMinute === "number" && stored.checkMinute >= 0 && stored.checkMinute <= 59 ? stored.checkMinute : DEFAULT_SETTINGS.checkMinute,
+    checkTz: stored?.checkTz ?? DEFAULT_SETTINGS.checkTz
   };
 }
 function compareVersions(a, b) {
